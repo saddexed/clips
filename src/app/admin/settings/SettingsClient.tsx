@@ -381,9 +381,9 @@ export default function SettingsClient({
                   setSelectedTags((prev) => prev.slice(0, -1));
                 }
               }}
-              placeholder="Add a tag, then Enter"
+              placeholder={selectedTags.length ? "" : "Add tag"}
               aria-label="Add default tag"
-              className="h-7 min-w-[8rem] flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-muted focus-visible:outline-none"
+              className="h-7 min-w-[3.5rem] flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-muted focus-visible:outline-none"
             />
           </div>
         </div>

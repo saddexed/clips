@@ -8,12 +8,14 @@ export function SiteHeader({
   narrow = false,
   children,
   actions,
+  trailingActions,
 }: {
   backHref?: string;
   narrow?: boolean;
   children?: React.ReactNode;
   /** Sits to the left of the theme toggle. */
   actions?: React.ReactNode;
+  trailingActions?: React.ReactNode;
 }) {
   return (
     <header className="sticky top-0 z-20 border-b border-line-soft bg-bg/80 backdrop-blur-xl">
@@ -38,10 +40,6 @@ export function SiteHeader({
             href="/"
             className="group flex items-baseline gap-1.5 font-display text-xl font-bold tracking-tight text-ink"
           >
-            <span
-              aria-hidden
-              className="size-2 -translate-y-0.5 rounded-full bg-line transition-colors group-hover:bg-accent"
-            />
             sd3xV
           </Link>
         </div>
@@ -55,6 +53,7 @@ export function SiteHeader({
         <div className="ml-auto flex items-center gap-1.5">
           {actions}
           <ThemeToggle />
+          {trailingActions}
         </div>
       </div>
     </header>

@@ -309,13 +309,14 @@ export function listDeletedVideos() {
 export function findVideoIdByOriginalSha256(hash: string) { return database.query<{ id: string }, [string]>("SELECT id FROM videos WHERE sha256_hash=?").get(hash)?.id || null; }
 export type VideoSortField = "title" | "duration" | "originalSize" | "date" | "uploadedAt";
 export type VideoSortOrder = "asc" | "desc";
-export type VideoLibraryStats = { count: number; videos: number; images: number; size: number; duration: number };
+export type VideoLibraryStats = { count: number; videos: number; images: number; size: number; duration: number; saved: number };
 export function getVideoLibraryStats(): VideoLibraryStats {
   return database.query<VideoLibraryStats, []>(`
     SELECT COUNT(*) count,
       COALESCE(SUM(CASE WHEN COALESCE(json_extract(metadata, '$.contentType'), '') LIKE 'image/%' THEN 0 ELSE 1 END), 0) videos,
       COALESCE(SUM(CASE WHEN COALESCE(json_extract(metadata, '$.contentType'), '') LIKE 'image/%' THEN 1 ELSE 0 END), 0) images,
       COALESCE(SUM(CASE WHEN COALESCE(json_extract(metadata, '$.contentType'), '') NOT LIKE 'image/%' THEN size ELSE 0 END), 0) size,
+      COALESCE(SUM(CASE WHEN COALESCE(json_extract(metadata, '$.contentType'), '') NOT LIKE 'image/%' AND CAST(COALESCE(json_extract(metadata, '$.size'), size) AS INTEGER) > size THEN CAST(COALESCE(json_extract(metadata, '$.size'), size) AS INTEGER) - size ELSE 0 END), 0) saved,
       COALESCE(SUM(CASE WHEN COALESCE(json_extract(metadata, '$.contentType'), '') NOT LIKE 'image/%' THEN json_extract(metadata, '$.duration') ELSE 0 END), 0) duration
     FROM videos WHERE deleted_at IS NULL
   `).get()!;

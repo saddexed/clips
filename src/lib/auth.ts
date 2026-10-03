@@ -108,3 +108,7 @@ export async function requireAdmin(request?: Request) {
 export function authSecret() {
   return getAuthSecret();
 }
+
+export async function isAdmin(): Promise<boolean> {
+  return (await verifyAdminToken((await cookies()).get(SESSION_COOKIE)?.value)) !== null;
+}

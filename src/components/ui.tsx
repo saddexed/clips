@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -98,8 +98,27 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  const activeIndex = options.findIndex((option) => option.value === value);
+
+  useLayoutEffect(() => {
+    const active = containerRef.current?.querySelectorAll<HTMLElement>("[role='tab']")[activeIndex];
+    setIndicator(active ? { left: active.offsetLeft, width: active.offsetWidth } : null);
+  }, [activeIndex, options.length]);
+
   return (
-    <div role="tablist" className={cn("flex rounded-full border border-line-soft bg-bg p-0.5", className)}>
+    <div
+      ref={containerRef}
+      role="tablist"
+      className={cn("relative flex rounded-full border border-line-soft bg-bg p-0.5", className)}
+    >
+      {indicator ? (
+        <div
+          className="pointer-events-none absolute inset-y-0.5 rounded-full bg-solid transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none"
+          style={indicator}
+        />
+      ) : null}
       {options.map((option) => (
         <button
           key={option.value}
@@ -108,8 +127,8 @@ export function Segmented<T extends string>({
           aria-selected={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors",
-            value === option.value ? "bg-solid font-medium text-solid-ink" : "text-muted hover:text-ink",
+            "relative z-10 inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm transition-colors duration-200",
+            value === option.value ? cn("font-medium text-solid-ink", !indicator && "bg-solid") : "text-muted hover:text-ink",
           )}
         >
           {option.label}
@@ -122,12 +141,16 @@ export function Segmented<T extends string>({
 export function Modal({
   title,
   onClose,
+  headerCenter,
+  headerActions,
   children,
   footer,
   className,
 }: {
   title: ReactNode;
   onClose: () => void;
+  headerCenter?: ReactNode;
+  headerActions?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
@@ -159,11 +182,21 @@ export function Modal({
           className,
         )}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-line-soft px-6 py-4">
-          <h2 className="font-display text-lg font-bold tracking-tight">{title}</h2>
-          <button type="button" onClick={onClose} className={btn("ghost", "icon-sm")} aria-label="Close">
-            <X size={18} />
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line-soft px-6 py-3.5">
+          <div className="flex min-w-0 flex-1 items-center">
+            <h2 className="truncate font-display text-lg font-bold tracking-tight">{title}</h2>
+          </div>
+          {headerCenter ? (
+            <div className="order-last flex w-full items-center justify-center sm:order-none sm:w-auto sm:shrink-0">
+              {headerCenter}
+            </div>
+          ) : null}
+          <div className="flex flex-1 items-center justify-end gap-1.5">
+            {headerActions}
+            <button type="button" onClick={onClose} className={btn("ghost", "icon-sm")} aria-label="Close">
+              <X size={18} />
+            </button>
+          </div>
         </div>
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer ? (

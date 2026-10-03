@@ -2,7 +2,13 @@
 
 import { useRef, useCallback } from 'react';
 
-export default function SafeVideoPlayer({ src }: { src: string }) {
+export default function SafeVideoPlayer({
+  src,
+  autoPlay = true,
+}: {
+  src: string;
+  autoPlay?: boolean;
+}) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const handleRef = useCallback((el: HTMLVideoElement | null) => {
@@ -24,7 +30,7 @@ export default function SafeVideoPlayer({ src }: { src: string }) {
     <video 
       ref={handleRef}
       controls 
-      autoPlay 
+      autoPlay={autoPlay}
       className="block aspect-video w-full"
       src={src}
     />

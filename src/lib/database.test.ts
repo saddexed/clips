@@ -175,13 +175,13 @@ test("library totals use current video sizes across pages and exclude trash and 
       metadata: { filename: `${id}.mp4`, contentType: index === 4 ? "image/png" : "video/mp4", size: 50000, duration: durations[index] },
     }));
 
-    const expected = { count: baseline.count + 4, videos: baseline.videos + 3, images: baseline.images + 1, size: baseline.size + 3500, duration: baseline.duration + 3662 };
+    const expected = { count: baseline.count + 4, videos: baseline.videos + 3, images: baseline.images + 1, size: baseline.size + 3500, saved: baseline.saved + 146500, duration: baseline.duration + 3662 };
     expect(getVideoLibraryStats()).toEqual(expected);
     expect(listVideosPage({ query: title, limit: 1, page: 2 }).total).toBe(3);
     expect(getVideoLibraryStats()).toEqual(expected);
 
     updateVideo(ids[0], { deletedAt: now });
-    expect(getVideoLibraryStats()).toEqual({ count: baseline.count + 3, videos: baseline.videos + 2, images: baseline.images + 1, size: baseline.size + 2500, duration: baseline.duration + 61.25 });
+    expect(getVideoLibraryStats()).toEqual({ count: baseline.count + 3, videos: baseline.videos + 2, images: baseline.images + 1, size: baseline.size + 2500, saved: baseline.saved + 97500, duration: baseline.duration + 61.25 });
     updateVideo(ids[0], { deletedAt: null });
     expect(getVideoLibraryStats()).toEqual(expected);
   } finally {

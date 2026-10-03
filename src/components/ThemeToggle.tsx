@@ -27,13 +27,12 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={() => setTheme(next.value)}
-      // The stored theme is unknown on the server, so the icon and labels stay out
-      // of the first render and appear once mounted. Otherwise the markup mismatches.
+      // Use a stable system icon until the saved theme is available after hydration.
       title={mounted ? `Theme: ${current.label} - switch to ${next.label}` : "Theme"}
       aria-label={mounted ? `Theme: ${current.label}. Switch to ${next.label}` : "Theme"}
-      className="grid size-8 cursor-pointer place-items-center rounded-full border border-line-soft bg-surface text-muted transition-colors hover:text-ink"
+      className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:text-ink"
     >
-      {mounted ? <Icon size={15} strokeWidth={2.25} /> : <span className="size-[15px]" />}
+      {mounted ? <Icon size={15} strokeWidth={2.25} /> : <Monitor size={15} strokeWidth={2.25} />}
     </button>
   );
 }

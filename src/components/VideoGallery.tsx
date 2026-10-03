@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Shield, Volume2, VolumeX } from "lucide-react";
 import SearchBar, { type SearchItem } from "@/components/SearchBar";
 import { SiteHeader } from "@/components/SiteHeader";
 import { VideoThumbnail } from "@/components/VideoThumbnail";
@@ -18,15 +19,32 @@ type GalleryVideo = SearchItem & {
 const displayTagName = (name: string) => name.replace(/_/g, " ").replace(/\s+/g, " ").trim();
 
 const DENSITY_KEY = "clipsGridDensity";
+const MUTE_KEY = "clipsPreviewMuted";
 
-export default function VideoGallery({ initialVideos }: { initialVideos: GalleryVideo[] }) {
+export default function VideoGallery({
+  initialVideos,
+  isAdmin = false,
+}: {
+  initialVideos: GalleryVideo[];
+  isAdmin?: boolean;
+}) {
   const [filteredVideos, setFilteredVideos] = useState<GalleryVideo[]>(initialVideos);
   const [tagToAddSignal, setTagToAddSignal] = useState<{ tag: string; seq: number } | null>(null);
   const [perRow, setPerRow] = useState<3 | 4>(3);
+  const [isMuted, setIsMuted] = useState(true);
 
   useEffect(() => {
     setPerRow(localStorage.getItem(DENSITY_KEY) === "4" ? 4 : 3);
+    setIsMuted(localStorage.getItem(MUTE_KEY) !== "false");
   }, []);
+
+  const toggleMute = () => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      localStorage.setItem(MUTE_KEY, String(next));
+      return next;
+    });
+  };
 
   const toggleDensity = () => {
     setPerRow((prev) => {
@@ -61,16 +79,38 @@ export default function VideoGallery({ initialVideos }: { initialVideos: Gallery
     <>
       <SiteHeader
         actions={
-          <button
-            type="button"
-            onClick={toggleDensity}
-            title={`${perRow} per row - switch to ${perRow === 3 ? 4 : 3}`}
-            aria-label={`${perRow} clips per row. Switch to ${perRow === 3 ? 4 : 3} per row`}
-            className="hidden h-8 cursor-pointer items-center rounded-full border border-line-soft bg-surface px-2.5 font-mono text-xs text-muted transition-colors hover:text-ink lg:inline-flex"
-          >
-            {perRow}x
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleMute}
+              title={isMuted ? "Unmute previews" : "Mute previews"}
+              aria-label={isMuted ? "Unmute previews" : "Mute previews"}
+              className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:text-ink"
+            >
+              {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            <button
+              type="button"
+              onClick={toggleDensity}
+              title={`${perRow} per row - switch to ${perRow === 3 ? 4 : 3}`}
+              aria-label={`${perRow} clips per row. Switch to ${perRow === 3 ? 4 : 3} per row`}
+              className="hidden size-8 cursor-pointer items-center justify-center rounded-full font-mono text-xs text-muted transition-colors hover:text-ink lg:inline-flex"
+            >
+              {perRow}x
+            </button>
+          </div>
         }
+        trailingActions={isAdmin ? (
+          <Link
+            href="/admin"
+            title="Admin panel"
+            aria-label="Admin panel"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full px-1 font-mono text-xs text-muted transition-colors hover:text-ink"
+          >
+            <Shield size={13} />
+            Admin
+          </Link>
+        ) : null}
       >
         <SearchBar
           items={searchItems}
@@ -112,6 +152,8 @@ export default function VideoGallery({ initialVideos }: { initialVideos: Gallery
                     duration={video.duration}
                     date={video.date}
                     mediaType={video.mediaType as any}
+                    isMuted={isMuted}
+                    onToggleMute={toggleMute}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5 px-0.5">

@@ -1,4 +1,5 @@
 import { listVideos } from "@/lib/database";
+import { isAdmin } from "@/lib/auth";
 import { HomeClient } from "./HomeClient";
 import VideoGallery from "@/components/VideoGallery";
 
@@ -27,11 +28,14 @@ export default async function Home({
 }) {
   await searchParams;
 
-  const videos = await getVideos();
+  const [videos, userIsAdmin] = await Promise.all([
+    getVideos(),
+    isAdmin(),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col">
-      <VideoGallery initialVideos={videos as any} />
+      <VideoGallery initialVideos={videos as any} isAdmin={userIsAdmin} />
 
       {/* Hidden Admin Keyboard Listener */}
       <HomeClient />

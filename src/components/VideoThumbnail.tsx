@@ -9,17 +9,20 @@ export function VideoThumbnail({
   duration,
   date,
   mediaType = 'VIDEO',
+  isMuted,
+  onToggleMute,
 }: {
   videoId: string;
   duration: number | null;
   date?: string | Date | null;
   mediaType?: 'VIDEO' | 'IMAGE';
+  isMuted: boolean;
+  onToggleMute: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [isHovered, setIsHovered] = useState(false);
   const [videoReady, setVideoReady] = useState(false); // true once first frame is decoded
-  const [isMuted, setIsMuted] = useState(true);
 
   const src = `/v/${videoId}`;
   const thumbSrc = `/t/${videoId}`;
@@ -118,7 +121,7 @@ export function VideoThumbnail({
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                setIsMuted(!isMuted);
+                onToggleMute();
               }}
               className="absolute right-2 top-2 z-10 grid size-8 cursor-pointer place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm"
               aria-label={isMuted ? "Unmute video" : "Mute video"}

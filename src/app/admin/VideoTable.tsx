@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useTransition } from 'react';
-import { Pencil, X, Save, AlertCircle, CheckCircle, Clock, Activity, AlertTriangle, Eye, EyeOff, Trash2, ArrowUpDown, ChevronUp, ChevronDown } from 'lucide-react';
+import { Pencil, X, Save, AlertCircle, CheckCircle, Clock, Activity, AlertTriangle, Eye, EyeOff, Trash2, ArrowUpDown, ChevronUp, ChevronDown, ExternalLink } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import SafeVideoPlayer from '@/components/SafeVideoPlayer';
 import SearchBar, { type SearchItem } from '@/components/SearchBar';
@@ -319,17 +319,14 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
   // Format dates for datetime-local input
   const pad = (n: number) => n.toString().padStart(2, '0');
 
-  const initialCustomDate = new Date(video.date || video.createdAt);
-  const initialCustomDateStr = `${initialCustomDate.getFullYear()}-${pad(initialCustomDate.getMonth() + 1)}-${pad(initialCustomDate.getDate())}T${pad(initialCustomDate.getHours())}:${pad(initialCustomDate.getMinutes())}`;
-  const [customDate, setCustomDate] = useState(initialCustomDateStr);
+  const toInput = (value: string | Date) => {
+    const d = new Date(value);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
 
-  const originalDate = new Date(video.createdAt);
-  const originalDateStr = `${originalDate.getFullYear()}-${pad(originalDate.getMonth() + 1)}-${pad(originalDate.getDate())}T${pad(originalDate.getHours())}:${pad(originalDate.getMinutes())}`;
-
-  const uploadDate = new Date(video.uploadedAt);
-  const uploadDateStr = `${uploadDate.getFullYear()}-${pad(uploadDate.getMonth() + 1)}-${pad(uploadDate.getDate())}T${pad(uploadDate.getHours())}:${pad(uploadDate.getMinutes())}`;
-
-  const displayDate = dateMode === 'custom' ? customDate : dateMode === 'upload' ? uploadDateStr : originalDateStr;
+  const [customDate, setCustomDate] = useState(dateMode === 'custom' ? toInput(video.date || video.createdAt) : '');
+  const dateValue = dateMode === 'original' ? toInput(video.createdAt)
+    : dateMode === 'upload' ? toInput(video.uploadedAt) : customDate;
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -366,10 +363,12 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
     try {
       const tagsArray = selectedTags;
 
-      const payloadDate =
+      const payloadDate = new Date(
         dateMode === 'original' ? video.createdAt
         : dateMode === 'upload' ? video.uploadedAt
-        : new Date(customDate);
+        : dateValue
+      );
+      if (Number.isNaN(payloadDate.getTime())) throw new Error('Enter a valid date and time.');
 
       const res = await fetch(`/api/videos/${video.id}`, {
         method: 'PATCH',
@@ -378,7 +377,7 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
           title,
           description,
           tags: tagsArray,
-          date: new Date(payloadDate).toISOString(),
+          date: payloadDate.toISOString(),
         })
       });
 
@@ -417,9 +416,32 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
 
   return (
     <Modal
-      title={`Edit ${video.mediaType === 'IMAGE' ? 'image' : 'video'}`}
+      title={{ edit: `Edit ${video.mediaType === 'IMAGE' ? 'image' : 'video'}`, metadata: 'Metadata', history: 'History' }[activeTab]}
       onClose={onClose}
       className="max-w-6xl"
+      headerCenter={
+        <Segmented
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: 'edit', label: 'Edit' },
+            { value: 'metadata', label: 'Metadata' },
+            { value: 'history', label: 'History' },
+          ]}
+        />
+      }
+      headerActions={
+        <a
+          href={`/w/${video.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={btn('ghost', 'icon-sm')}
+          title="Open clip page"
+          aria-label="Open clip page in new tab"
+        >
+          <ExternalLink size={16} />
+        </a>
+      }
       footer={
         <>
           <button className={btn('danger')} onClick={handleDelete} disabled={isSaving}>
@@ -441,19 +463,8 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
           </div>
         )}
 
-        <Segmented
-          className="self-start"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={[
-            { value: 'edit', label: 'Edit' },
-            { value: 'metadata', label: 'Metadata' },
-            { value: 'history', label: 'History' },
-          ]}
-        />
-
         {activeTab === 'edit' && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
             <div className="overflow-hidden rounded-xl bg-black ring-1 ring-line-soft">
               {video.activePath ? (
                 video.mediaType === 'IMAGE' ? (
@@ -465,6 +476,7 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
                 ) : (
                   <SafeVideoPlayer
                     src={`/v/${video.id}`}
+                    autoPlay={false}
                   />
                 )
               ) : (
@@ -548,9 +560,9 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
                         setSelectedTags((prev) => prev.slice(0, -1));
                       }
                     }}
-                    placeholder="Add a tag, then Enter"
+                    placeholder={selectedTags.length ? '' : 'Add tag'}
                     aria-label="Add tag"
-                    className="h-7 min-w-[8rem] flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-muted focus-visible:outline-none"
+                    className="h-7 min-w-[3.5rem] flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-muted focus-visible:outline-none"
                   />
                 </div>
                 {suggestedTags.length > 0 ? (
@@ -570,23 +582,38 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
               </div>
 
               <div className="flex flex-col gap-2">
-                <span className={labelClass}>Date</span>
-                <Segmented
-                  value={dateMode}
-                  onChange={setDateMode}
-                  options={[
-                    { value: 'original', label: 'Original' },
-                    { value: 'upload', label: 'Upload' },
-                    { value: 'custom', label: 'Custom' },
-                  ]}
-                />
+                <div className="flex items-center justify-between gap-3">
+                  <span className={labelClass}>Date</span>
+                  <div role="radiogroup" aria-label="Date source" className="flex gap-3 font-mono text-[0.6875rem]">
+                    {(['original', 'upload', 'custom'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={dateMode === mode}
+                        onClick={() => {
+                          if (mode === 'custom' && !customDate) setCustomDate(dateValue);
+                          setDateMode(mode);
+                        }}
+                        className={cn(
+                          'cursor-pointer underline-offset-4 transition-colors',
+                          dateMode === mode ? 'text-ink underline decoration-line' : 'text-muted hover:text-ink'
+                        )}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <input
                   type="datetime-local"
-                  value={displayDate}
-                  onChange={(e) => setCustomDate(e.target.value)}
-                  disabled={dateMode !== 'custom'}
+                  value={dateValue}
+                  onChange={(e) => {
+                    setCustomDate(e.target.value);
+                    setDateMode('custom');
+                  }}
                   aria-label="Date"
-                  className={cn(inputClass, 'font-mono')}
+                  className={inputClass}
                 />
               </div>
             </div>
