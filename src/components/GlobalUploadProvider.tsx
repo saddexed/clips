@@ -47,6 +47,7 @@ type Collision = {
 };
 
 type ChunkHandler = {
+  signal: AbortSignal;
   resolve: (videoId: string) => void;
   reject: (error: Error) => void;
   onProgress: (progress: number) => void;
@@ -91,11 +92,11 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isOverlayOpen, setOverlayOpen] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [collisionPrompt, setCollisionPrompt] = useState<{ upload: UploadItem; collision: Collision } | null>(null);
+  const [collisionPrompts, setCollisionPrompts] = useState<{ upload: UploadItem; collision: Collision; resolve: (proceed: boolean) => void }[]>([]);
+  const collisionPrompt = collisionPrompts[0];
   const chunkHandlers = useRef(new Map<File, ChunkHandler>());
   const activeControls = useRef(new Map<string, () => void>());
   const canceledUploads = useRef(new Set<string>());
-  const collisionResolver = useRef<((proceed: boolean) => void) | null>(null);
   const resumableFiles = useRef(new Map<File, Parameters<Resumable['removeFile']>[0]>());
   const uploadSessionKeys = useRef(new Map<File, string>());
   const resumableRef = useRef<Promise<Resumable> | null>(null);
@@ -113,14 +114,18 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
           simultaneousUploads: 3,
           testChunks: true,
           generateUniqueIdentifier: async (file: File) => {
+            const handler = chunkHandlers.current.get(file);
             try {
+              if (!handler) throw new DOMException('Upload canceled', 'AbortError');
+              handler.signal.throwIfAborted();
               const { identifier, storageKey } = await uploadIdentifier(file);
+              handler.signal.throwIfAborted();
               uploadSessionKeys.current.set(file, storageKey);
               return identifier;
             } catch (error) {
               // ResumableJS silently skips files whose identifier promise rejects.
-              chunkHandlers.current.get(file)?.reject(error instanceof Error ? error : new Error('Cannot identify upload'));
-              chunkHandlers.current.delete(file);
+              handler?.reject(error instanceof Error ? error : new Error('Cannot identify upload'));
+              if (chunkHandlers.current.get(file) === handler) chunkHandlers.current.delete(file);
               throw error;
             }
           },
@@ -133,6 +138,11 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
         } as unknown as ConstructorParameters<typeof ResumableClient>[0]);
 
         client.on('fileAdded', (file) => {
+          const handler = chunkHandlers.current.get(file.file);
+          if (!handler || handler.signal.aborted) {
+            file.cancel();
+            return;
+          }
           resumableFiles.current.set(file.file, file);
           client.upload();
         });
@@ -163,12 +173,14 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
         });
         client.on('fileSuccess', async (file) => {
           const handler = chunkHandlers.current.get(file.file);
-          handler?.onProgress(99);
+          if (!handler || handler.signal.aborted) return;
+          handler.onProgress(99);
           try {
             const response = await fetch('/api/upload/chunk/complete', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ identifier: file.uniqueIdentifier }),
+              signal: handler.signal,
             });
             const data = await response.json().catch(() => null);
             if (!response.ok) throw new Error(data?.error || `Failed to finalize upload (HTTP ${response.status})`);
@@ -177,12 +189,15 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
             if (storageKey) {
               try { localStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
             }
-            handler?.resolve(data.videoId);
+            handler.signal.throwIfAborted();
+            handler.resolve(data.videoId);
           } catch (error) {
             handler?.reject(error instanceof Error ? error : new Error('Failed to finalize upload'));
           } finally {
-            chunkHandlers.current.delete(file.file);
-            uploadSessionKeys.current.delete(file.file);
+            if (chunkHandlers.current.get(file.file) === handler) {
+              chunkHandlers.current.delete(file.file);
+              uploadSessionKeys.current.delete(file.file);
+            }
             client.removeFile(file);
           }
         });
@@ -275,47 +290,73 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
     };
   }, [addFiles]);
 
-  const confirmCollision = useCallback(async (upload: UploadItem) => {
-    const response = await fetch(`/api/upload/check?filename=${encodeURIComponent(upload.file.name)}`, { cache: 'no-store' });
+  const confirmCollision = useCallback(async (upload: UploadItem, signal: AbortSignal) => {
+    const response = await fetch(`/api/upload/check?filename=${encodeURIComponent(upload.file.name)}`, { cache: 'no-store', signal });
     if (!response.ok) return true;
     const payload = await response.json() as { collision?: Collision | null };
+    signal.throwIfAborted();
     if (!payload.collision) return true;
-    return new Promise<boolean>(resolve => {
-      collisionResolver.current = resolve;
-      setCollisionPrompt({ upload, collision: payload.collision! });
+    return new Promise<boolean>((resolve, reject) => {
+      const clearPrompt = () => {
+        signal.removeEventListener('abort', abort);
+        setCollisionPrompts(prev => prev.filter(prompt => prompt.upload.id !== upload.id));
+      };
+      const abort = () => {
+        clearPrompt();
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      setCollisionPrompts(prev => [...prev, {
+        upload,
+        collision: payload.collision!,
+        resolve: (proceed) => {
+          clearPrompt();
+          resolve(proceed);
+        },
+      }]);
     });
   }, []);
 
   const doUpload = useCallback(async (upload: UploadItem) => {
+    if (activeControls.current.has(upload.id) || canceledUploads.current.has(upload.id)) return;
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    let chunkClient: Resumable | null = null;
+    let chunkHandler: ChunkHandler | undefined;
     activeControls.current.set(upload.id, () => {
       controller.abort();
-      if (chunkClient) {
-        chunkHandlers.current.get(upload.file)?.reject(Object.assign(new Error('Upload canceled'), { name: 'AbortError' }));
+      if (chunkHandler) {
+        chunkHandler.reject(controller.signal.reason);
         const resumableFile = resumableFiles.current.get(upload.file);
-        if (resumableFile) chunkClient.removeFile(resumableFile);
+        resumableFile?.cancel();
       }
     });
+    setUploads(prev => prev.map(p => p.id === upload.id && p.status === 'pending' ? { ...p, status: 'uploading', progress: 10 } : p));
 
     try {
       if (upload.file.size > MAX_UPLOAD_BYTES) throw new Error('Upload exceeds the 500 MB limit');
-      if (!(await confirmCollision(upload))) {
+      if (!(await confirmCollision(upload, controller.signal))) {
         setUploads(prev => prev.filter(item => item.id !== upload.id));
         return;
       }
+      controller.signal.throwIfAborted();
       let videoId: string;
       if (upload.file.size > CHUNK_SIZE) {
         if (!globalThis.crypto?.subtle) throw new Error('Chunked uploads require HTTPS or localhost (browser crypto is unavailable)');
-        chunkClient = await getResumable();
+        const chunkClient = await getResumable();
+        controller.signal.throwIfAborted();
         if (!chunkClient.support) throw new Error('This browser does not support resumable uploads');
+        if (chunkHandlers.current.has(upload.file)) throw new Error('This file is already uploading.');
         videoId = await new Promise<string>((resolve, reject) => {
-          chunkHandlers.current.set(upload.file, {
+          chunkHandler = {
+            signal: controller.signal,
             resolve, reject,
-            onProgress: progress => setUploads(prev => prev.map(p => p.id === upload.id ? { ...p, progress } : p)),
-          });
-          chunkClient!.addFile(upload.file);
+            onProgress: progress => {
+              if (controller.signal.aborted) return;
+              setUploads(prev => prev.map(p => p.id === upload.id && p.status === 'uploading' ? { ...p, progress: Math.max(p.progress, progress) } : p));
+            },
+          };
+          chunkHandlers.current.set(upload.file, chunkHandler);
+          chunkClient.addFile(upload.file);
         });
       } else {
         timeout = setTimeout(() => controller.abort('Upload timeout'), UPLOAD_TIMEOUT_MS);
@@ -330,48 +371,48 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
         }
         videoId = (await res.json()).videoId;
       }
-      setUploads(prev => prev.map(p => p.id === upload.id ? { ...p, status: 'success', progress: 100, videoId } : p));
+      controller.signal.throwIfAborted();
+      if (!videoId) throw new Error('Upload response is missing a video ID');
+      setUploads(prev => prev.map(p => p.id === upload.id && p.status === 'uploading' ? { ...p, status: 'success', progress: 100, videoId } : p));
     } catch (err: any) {
       const isCanceled = canceledUploads.current.has(upload.id) || err?.name === 'AbortError';
       if (!isCanceled) {
         console.error('[upload:client] upload failed', { size: upload.file.size, error: err });
         const isTimeout = err?.message === 'Upload timeout';
-        setUploads(prev => prev.map(p => p.id === upload.id ? { ...p, status: 'error', progress: 0, error: isTimeout ? 'Upload timed out. Please retry.' : (err?.message || 'Error occurred') } : p));
+        setUploads(prev => prev.map(p => p.id === upload.id && p.status === 'uploading' ? { ...p, status: 'error', progress: 0, error: isTimeout ? 'Upload timed out. Please retry.' : (err?.message || 'Error occurred') } : p));
       }
     } finally {
       if (timeout) clearTimeout(timeout);
       activeControls.current.delete(upload.id);
-      chunkHandlers.current.delete(upload.file);
+      if (chunkHandler && (!chunkHandlers.current.has(upload.file) || chunkHandlers.current.get(upload.file) === chunkHandler)) {
+        chunkHandlers.current.delete(upload.file);
+        uploadSessionKeys.current.delete(upload.file);
+        resumableFiles.current.delete(upload.file);
+      }
     }
   }, [confirmCollision, getResumable]);
 
   // 3. Controlled queue runner (prevents stalled pending files)
   useEffect(() => {
-    const activeCount = uploads.filter(u => u.status === 'uploading').length;
+    const activeCount = activeControls.current.size;
     if (activeCount >= MAX_CONCURRENT_UPLOADS) return;
 
     const availableSlots = MAX_CONCURRENT_UPLOADS - activeCount;
-    const nextPending = uploads.filter(u => u.status === 'pending').slice(0, availableSlots);
+    const nextPending = uploads.filter(u => u.status === 'pending' && !activeControls.current.has(u.id) && !canceledUploads.current.has(u.id)).slice(0, availableSlots);
     if (nextPending.length === 0) return;
 
     for (const upload of nextPending) {
-      // Mark as uploading immediately so this item won't be picked again
-      setUploads(prev => prev.map(p => p.id === upload.id ? { ...p, status: 'uploading', progress: 10 } : p));
       void doUpload(upload);
     }
   }, [uploads, doUpload]);
 
-  const removeUpload = (id: string) => {
-    activeControls.current.get(id)?.();
-    if (!activeControls.current.has(id)) setUploads(prev => prev.filter(p => p.id !== id));
-  };
-
   const cancelUpload = (id: string) => {
     canceledUploads.current.add(id);
-    if (collisionPrompt?.upload.id === id) resolveCollision(false);
     activeControls.current.get(id)?.();
     setUploads(prev => prev.filter(p => p.id !== id));
   };
+
+  const removeUpload = (id: string) => cancelUpload(id);
 
   const clearCompleted = () => {
     setUploads(prev => {
@@ -398,9 +439,7 @@ export function GlobalUploadProvider({ children }: { children: ReactNode }) {
   const showMiniTracker = !isOverlayOpen && uploads.length > 0;
 
   const resolveCollision = (proceed: boolean) => {
-    collisionResolver.current?.(proceed);
-    collisionResolver.current = null;
-    setCollisionPrompt(null);
+    collisionPrompt?.resolve(proceed);
   };
 
   return (

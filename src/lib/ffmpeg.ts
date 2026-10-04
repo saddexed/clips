@@ -139,6 +139,12 @@ export async function transcodeToWebM(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-nostats",
+      "-progress",
+      "pipe:1",
       "-y", // Overwrite output files
       "-i",
       inputPath,
@@ -152,25 +158,27 @@ export async function transcodeToWebM(
     activeFfmpegProcess = ffmpeg;
     let stderr = "";
 
-    // ffmpeg logs progress to stderr
-    ffmpeg.stderr.on("data", (data) => {
-      const output = data.toString();
-      stderr += output;
+    let progressOutput = "";
+    let lastProgress = 0;
+    ffmpeg.stdout.on("data", (data) => {
+      // Progress records may be split across pipe chunks; stderr only contains errors.
+      const lines = (progressOutput + data.toString()).split("\n");
+      progressOutput = lines.pop() || "";
+      if (!Number.isFinite(totalDurationSecs) || totalDurationSecs <= 0) return;
 
-      // Parse time=00:00:05.23 from stderr to calculate progress
-      const timeMatch = output.match(/time=(\d{2}):(\d{2}):(\d{2}\.\d{2})/);
-      if (timeMatch && totalDurationSecs > 0) {
-        const hours = parseInt(timeMatch[1], 10);
-        const minutes = parseInt(timeMatch[2], 10);
-        const seconds = parseFloat(timeMatch[3]);
-        const currentSecs = hours * 3600 + minutes * 60 + seconds;
-
-        const percent = Math.min(
-          100,
-          Math.round((currentSecs / totalDurationSecs) * 100),
-        );
-        onProgress(percent);
+      for (const line of lines) {
+        const match = /^out_time_us=(\d+)\r?$/.exec(line);
+        if (!match) continue;
+        const percent = Math.min(99, Math.round((Number(match[1]) / 1_000_000 / totalDurationSecs) * 100));
+        if (percent > lastProgress) {
+          lastProgress = percent;
+          onProgress(percent);
+        }
       }
+    });
+
+    ffmpeg.stderr.on("data", (data) => {
+      stderr += data.toString();
     });
 
     ffmpeg.on("close", (code) => {
@@ -204,6 +212,9 @@ export async function extractThumbnail(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = [
+      "-hide_banner",
+      "-loglevel",
+      "error",
       "-y",
       "-i",
       inputPath,
@@ -217,8 +228,6 @@ export async function extractThumbnail(
       "90",
       "-compression_level",
       "6",
-      "-loglevel",
-      "error",
       outputPath,
     ];
 

@@ -11,6 +11,14 @@ export function HomeClient() {
     const adminSequence = 'admin';
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      const isEditing = e.target instanceof Element && e.target.closest(
+        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'
+      );
+      if (isEditing || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) {
+        keyBuffer = '';
+        return;
+      }
+
       // Add the new key to the buffer
       keyBuffer += e.key.toLowerCase();
       
