@@ -1,4 +1,4 @@
-import { getVideo } from "@/lib/database";
+import { getVideoByIdOrPrefix } from "@/lib/database";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
@@ -14,7 +14,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const video = getVideo(id);
+  const video = getVideoByIdOrPrefix(id);
 
   if (!video || video.deletedAt || !video.activePath) {
     return { title: "Not Found" };
@@ -26,9 +26,9 @@ export async function generateMetadata({
   const protocol = headersList.get("x-forwarded-proto") || "http";
   const appUrl = `${protocol}://${host}`;
 
-  const imageUrl = `${appUrl}/t/${id}`;
-  const videoUrl = `${appUrl}/v/${id}`;
-  const playerUrl = `${appUrl}/w/${id}`;
+  const imageUrl = `${appUrl}/t/${video.id}`;
+  const videoUrl = `${appUrl}/v/${video.id}`;
+  const playerUrl = `${appUrl}/w/${video.id}`;
 
   return {
     title,
@@ -63,7 +63,7 @@ export default async function WatchPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const video = getVideo(id);
+  const video = getVideoByIdOrPrefix(id);
 
   if (!video || video.deletedAt || !video.activePath) {
     notFound();

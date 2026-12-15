@@ -21,3 +21,9 @@ export function formatDuration(seconds: number): string {
   const s = Math.floor(seconds % 60).toString().padStart(2, "0");
   return h ? `${h}:${m.toString().padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
+
+export const SHORT_ID_LENGTH = 8;
+
+export function shortId(id: string): string {
+  return id.slice(0, SHORT_ID_LENGTH);
+}

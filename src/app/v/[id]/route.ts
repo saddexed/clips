@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getVideo } from "@/lib/database";
+import { getVideoByIdOrPrefix } from "@/lib/database";
 import fs from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
@@ -16,7 +16,7 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const video = getVideo(id);
+    const video = getVideoByIdOrPrefix(id);
 
     if (!video || !video.activePath || video.deletedAt) {
       return new NextResponse("Video not found or unavailable", {

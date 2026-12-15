@@ -8,7 +8,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { VideoThumbnail } from "@/components/VideoThumbnail";
 import { SiteFooter } from "@/components/SiteFooter";
 import { tagTint } from "@/lib/ui-classes";
-import { cn } from "@/lib/utils";
+import { cn, shortId } from "@/lib/utils";
 
 type GalleryVideo = SearchItem & {
   date: string | Date;
@@ -142,7 +142,7 @@ export default function VideoGallery({
           {filteredVideos.map((video) => (
             <li key={video.id}>
               <Link
-                href={`/w/${video.id}`}
+                href={`/w/${shortId(video.id)}`}
                 prefetch={false}
                 className="group flex flex-col gap-3 rounded-2xl outline-offset-4"
               >

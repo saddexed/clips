@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Share2, Download, Link2, Check } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, shortId } from "@/lib/utils";
 
 const buttonClass =
   "inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors";
@@ -13,7 +13,7 @@ export default function ActionBar({ videoId }: { videoId: string }) {
 
   const handleCopyWebpage = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(`${window.location.origin}/w/${shortId(videoId)}`);
       setCopiedWeb(true);
       setTimeout(() => setCopiedWeb(false), 2000);
     } catch (err) {
@@ -23,7 +23,7 @@ export default function ActionBar({ videoId }: { videoId: string }) {
 
   const handleCopyDirect = async () => {
     try {
-      const directUrl = `${window.location.origin}/v/${videoId}`;
+      const directUrl = `${window.location.origin}/v/${shortId(videoId)}`;
       await navigator.clipboard.writeText(directUrl);
       setCopiedDirect(true);
       setTimeout(() => setCopiedDirect(false), 2000);

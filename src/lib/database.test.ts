@@ -7,6 +7,7 @@ import {
   deleteVideo,
   findVideoIdByOriginalSha256,
   getVideo,
+  getVideoByIdOrPrefix,
   getVideoLibraryStats,
   listVideosPage,
   listVideos,
@@ -263,5 +264,29 @@ test("videos sharing a timestamp keep a stable id order", () => {
     expect(ordered("uploadedAt")).toEqual([...ids].reverse());
   } finally {
     ids.forEach(deleteVideo);
+  }
+});
+
+test("resolves videos by a unique short id prefix", () => {
+  const now = new Date();
+  const make = (id: string) => createVideo({
+    id, filename: `${id}.mp4`, title: "prefix", status: "COMPLETED",
+    originalSha256: hashBytes(new TextEncoder().encode(id)), originalSize: 1,
+    createdAt: now, uploadedAt: now, isHidden: false,
+  });
+  const unique = `f00d${crypto.randomUUID().slice(4)}`;
+  const shared = crypto.randomUUID().slice(0, 8);
+  const twinA = `${shared}${crypto.randomUUID().slice(8)}`;
+  const twinB = `${shared}${crypto.randomUUID().slice(8)}`;
+  for (const id of [unique, twinA, twinB]) make(id);
+  try {
+    expect(getVideoByIdOrPrefix(unique)?.id).toBe(unique);
+    expect(getVideoByIdOrPrefix(unique.slice(0, 8))?.id).toBe(unique);
+    expect(getVideoByIdOrPrefix(unique.slice(0, 8).toUpperCase())?.id).toBe(unique);
+    expect(getVideoByIdOrPrefix(unique.slice(0, 7))).toBeNull();
+    expect(getVideoByIdOrPrefix(shared)).toBeNull();
+    expect(getVideoByIdOrPrefix(twinA)?.id).toBe(twinA);
+  } finally {
+    for (const id of [unique, twinA, twinB]) deleteVideo(id);
   }
 });

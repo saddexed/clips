@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getVideo } from "@/lib/database";
+import { getVideoByIdOrPrefix } from "@/lib/database";
 import { extractThumbnail } from "@/lib/ffmpeg";
 import fs from "node:fs";
 import { stat, mkdir } from "node:fs/promises";
@@ -14,14 +14,14 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const video = getVideo(id);
+    const video = getVideoByIdOrPrefix(id);
 
     if (!video) {
       return new NextResponse(null, { status: 404 });
     }
 
     const dataPath = getDataPath();
-    const thumbPath = path.join(dataPath, ".thumbnails", `${id}.webp`);
+    const thumbPath = path.join(dataPath, ".thumbnails", `${video.id}.webp`);
 
     try {
       await stat(thumbPath);

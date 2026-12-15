@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { normalizeMediaMetadata } from "./media";
 import { resolveStoredPath, toStoredPath, vaultArtifactPath } from "./paths";
+import { SHORT_ID_LENGTH } from "./utils";
 
 export type MediaType = "VIDEO" | "IMAGE";
 export type VideoStatus = "UPLOADING" | "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
@@ -303,6 +304,15 @@ function mapVideo(row: VideoRow, tags: Tag[]): Video {
   return { id: row.id, title: row.title, status: row.status, size: Number(row.size), sha256Hash: row.sha256_hash, metadata, createdAt: new Date(originalDate), uploadedAt: new Date(row.uploaded_at), deletedAt: row.deleted_at ? new Date(row.deleted_at) : null, isHidden: Boolean(row.is_hidden), tags, filename: name, description: row.description || "", mediaType, originalPath: paths.originalPath, processedPath: paths.processedPath, activePath: paths.activePath, originalMetadata: metadata, activeMetadata, originalSize: Number(metadata?.size || 0), processedSize: paths.processedPath ? Number(row.size) : 0, activeSize: Number(row.size), duration: typeof metadata?.duration === "number" ? metadata.duration : null, width, height, date: new Date(row.created_at), updatedAt: new Date(row.created_at) };
 }
 export function getVideo(id: string, withTags = true) { const row = database.query<VideoRow, [string]>("SELECT * FROM videos WHERE id=?").get(id); return row ? mapVideo(row, withTags ? tagsFor(id) : []) : null; }
+// Range query instead of LIKE so SQLite can use the primary key index; '~' sorts after every UUID character.
+export function getVideoByIdOrPrefix(idOrPrefix: string, withTags = true) {
+  const exact = getVideo(idOrPrefix, withTags);
+  if (exact) return exact;
+  const prefix = idOrPrefix.toLowerCase();
+  if (prefix.length < SHORT_ID_LENGTH || !/^[0-9a-f-]+$/.test(prefix)) return null;
+  const rows = database.query<{ id: string }, [string, string]>("SELECT id FROM videos WHERE id >= ? AND id < ? LIMIT 2").all(prefix, `${prefix}~`);
+  return rows.length === 1 ? getVideo(rows[0].id, withTags) : null;
+}
 export function listDeletedVideos() {
   return database.query<VideoRow, []>("SELECT * FROM videos WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").all().map((row) => mapVideo(row, tagsFor(row.id)));
 }

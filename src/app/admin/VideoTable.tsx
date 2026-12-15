@@ -7,7 +7,7 @@ import SafeVideoPlayer from '@/components/SafeVideoPlayer';
 import SearchBar, { type SearchItem } from '@/components/SearchBar';
 import { mediaTypeLabel } from '@/lib/media';
 import { HistorySizeDetail, getActionDetails } from '@/lib/history-actions';
-import { cn, formatBytes, formatDuration } from '@/lib/utils';
+import { cn, formatBytes, formatDuration, shortId } from '@/lib/utils';
 import type { VideoSortField, VideoSortOrder } from '@/lib/database';
 import { Modal, PageHeader, Pager, Segmented, StatusPill, btn, inputClass, labelClass, panelClass, tableClass, type Tone } from '@/components/ui';
 
@@ -432,7 +432,7 @@ function EditVideoModal({ video, allTags, onClose, onSave, onDelete }: { video: 
       }
       headerActions={
         <a
-          href={`/w/${video.id}`}
+          href={`/w/${shortId(video.id)}`}
           target="_blank"
           rel="noopener noreferrer"
           className={btn('ghost', 'icon-sm')}
