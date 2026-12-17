@@ -7,6 +7,8 @@ import ActionBar from "./ActionBar";
 import { cn } from "@/lib/utils";
 import { tagTint } from "@/lib/ui-classes";
 import SafeVideoPlayer from "@/components/SafeVideoPlayer";
+import { mediaMimeType } from "@/lib/media";
+import path from "node:path";
 
 export async function generateMetadata({
   params,
@@ -26,33 +28,47 @@ export async function generateMetadata({
   const protocol = headersList.get("x-forwarded-proto") || "http";
   const appUrl = `${protocol}://${host}`;
 
+  const description = video.description || `Watch ${title}`;
+  const mediaUrl = `${appUrl}/v/${video.id}`;
+  const size = video.width && video.height ? { width: video.width, height: video.height } : {};
+
+  if (video.mediaType === "IMAGE") {
+    return {
+      title,
+      description,
+      openGraph: { title, description, images: [{ url: mediaUrl, ...size }], type: "website" },
+      twitter: { card: "summary_large_image", title, description, images: [mediaUrl] },
+    };
+  }
+
   const imageUrl = `${appUrl}/t/${video.id}`;
-  const videoUrl = `${appUrl}/v/${video.id}`;
-  const playerUrl = `${appUrl}/w/${video.id}`;
+  const type = mediaMimeType(
+    video.activeMetadata || video.originalMetadata,
+    path.extname(video.activePath),
+    video.mediaType,
+  );
 
   return {
     title,
-    description: video.description || `Watch ${title}`,
+    description,
     openGraph: {
       title,
-      description: video.description || `Watch ${title}`,
-      images: [{ url: imageUrl }],
-      videos: [{ url: videoUrl, type: "video/webm" }],
+      description,
+      images: [{ url: imageUrl, ...size }],
+      videos: [{ url: mediaUrl, secureUrl: mediaUrl, type, ...size }],
       type: "video.other",
     },
     twitter: {
       card: "player",
       title,
-      description: video.description || `Watch ${title}`,
+      description,
       images: [imageUrl],
-      players: [
-        {
-          playerUrl: playerUrl,
-          streamUrl: videoUrl,
-          width: video.width || 1280,
-          height: video.height || 720,
-        },
-      ],
+      players: [{
+        playerUrl: `${appUrl}/w/${video.id}`,
+        streamUrl: mediaUrl,
+        width: video.width || 1280,
+        height: video.height || 720,
+      }],
     },
   };
 }

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getVideoByIdOrPrefix } from "@/lib/database";
-import { extractThumbnail } from "@/lib/ffmpeg";
 import fs from "node:fs";
-import { stat, mkdir } from "node:fs/promises";
-import path from "node:path";
+import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { getDataPath, resolveStoredPath } from "@/lib/paths";
+import { resolveStoredPath } from "@/lib/paths";
+import { ensureThumbnail } from "@/lib/thumbnails";
 
 export async function GET(
   req: NextRequest,
@@ -20,31 +19,17 @@ export async function GET(
       return new NextResponse(null, { status: 404 });
     }
 
-    const dataPath = getDataPath();
-    const thumbPath = path.join(dataPath, ".thumbnails", `${video.id}.webp`);
+    const sourcePath = resolveStoredPath(
+      video.activePath || video.processedPath || video.originalPath,
+    );
+    if (!sourcePath) return new NextResponse(null, { status: 404 });
 
+    let thumbPath: string;
     try {
-      await stat(thumbPath);
-    } catch {
-      // Generate a thumbnail frame on the fly if it doesn't already exist
-      // Priority: processedPath, then originalPath
-      const sourcePath = resolveStoredPath(
-        video.activePath || video.processedPath || video.originalPath,
-      );
-
-      if (!sourcePath) return new NextResponse(null, { status: 404 });
-
-      try {
-        await stat(sourcePath);
-        // Ensure directory exists
-        const thumbDir = path.dirname(thumbPath);
-        await mkdir(thumbDir, { recursive: true });
-
-        await extractThumbnail(sourcePath, thumbPath);
-      } catch (err) {
-        console.error("Failed to generate thumbnail via ffmpeg", err);
-        return new NextResponse(null, { status: 404 });
-      }
+      thumbPath = await ensureThumbnail(video.id, sourcePath);
+    } catch (err) {
+      console.error("Failed to generate thumbnail via ffmpeg", err);
+      return new NextResponse(null, { status: 404 });
     }
 
     try {
@@ -56,7 +41,7 @@ export async function GET(
         headers: {
           "Content-Type": "image/webp",
           "Content-Length": size.toString(),
-          "Cache-Control": "no-store",
+          "Cache-Control": "public, max-age=31536000, immutable",
         },
       });
     } catch (err) {

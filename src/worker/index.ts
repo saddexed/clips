@@ -167,7 +167,6 @@ async function processVideo(job: QueueJob) {
         await rename(outputPath, finalPath);
         finalSize = webpStats.size;
         await moveToTrash(filePath, videoId, filename, "original").catch(() => {});
-        await unlink(path.join(DATA_PATH, ".thumbnails", `${videoId}.webp`)).catch(() => {});
       }
 
       const currentImage = getVideo(videoId);
@@ -357,7 +356,6 @@ async function processVideo(job: QueueJob) {
         processedSize = transcodedStats.size;
         finalSize = processedSize;
         await moveToTrash(filePath, videoId, filename, "original").catch(() => {});
-        await unlink(path.join(DATA_PATH, ".thumbnails", `${videoId}.webp`)).catch(() => {});
       }
 
       const currentVideo = getVideo(videoId);

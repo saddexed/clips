@@ -9,6 +9,7 @@ import { enqueueVideoJob } from "@/lib/queue";
 import { extractMetadata } from "@/lib/ffmpeg";
 import { normalizeMediaMetadata } from "@/lib/media";
 import { getDataPath, toStoredPath, vaultArtifactPath } from "@/lib/paths";
+import { ensureThumbnail } from "@/lib/thumbnails";
 
 export class DuplicateUploadError extends Error {}
 
@@ -103,6 +104,9 @@ export async function finalizeUploadedFile(input: {
     metadata: null,
   });
   enqueueVideoJob({ videoId: video.id, filePath: toStoredPath(filePath) });
+  ensureThumbnail(video.id, filePath).catch((error) => {
+    console.error(`Failed to pre-generate thumbnail for ${video.id}`, error);
+  });
   revalidatePath("/admin");
   revalidatePath("/");
   revalidateTag("videos", { expire: 0 });
